@@ -291,24 +291,18 @@ function JoinName({ code, uid }: { code: string; uid: string }) {
   const chosen = getAvatar(avatarEmoji);
   return (
     <div className={s.joinCard}>
-      {/* Big chosen avatar preview */}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-        <div style={{
-          width: 72, height: 72, borderRadius: "50%",
-          background: chosen.bg, display: "flex", alignItems: "center",
-          justifyContent: "center", fontSize: "2.2rem",
-          boxShadow: `0 4px 20px ${chosen.bg}55`,
-          transition: "background 0.2s, box-shadow 0.2s",
-        }}>
+      {/* Avatar preview + heading */}
+      <div className={s.joinHero}>
+        <div className={s.joinAvatarPreview} style={{ background: chosen.bg }}>
           {chosen.emoji}
         </div>
-        <p className={s.joinTitle}>Pick your look</p>
-        <p className={s.joinSubtitle}>Choose an avatar and enter your name</p>
+        <p className={s.joinTitle}>Join room <span style={{ color: "var(--oo-blue)" }}>{code}</span></p>
+        <p className={s.joinSubtitle}>Pick an avatar and enter your name</p>
       </div>
 
-      {/* Avatar options */}
-      <div>
-        <p className={s.joinSectionLabel}>Your avatar</p>
+      {/* Avatar picker grid — 5 per row */}
+      <div className={s.avatarPickerWrap}>
+        <p className={s.joinSectionLabel}>Choose your avatar</p>
         <div className={s.avatarPicker}>
           {AVATARS.map(a => (
             <button
@@ -325,8 +319,8 @@ function JoinName({ code, uid }: { code: string; uid: string }) {
         </div>
       </div>
 
-      {/* Name input */}
-      <div>
+      {/* Name */}
+      <div className={s.joinNameWrap}>
         <p className={s.joinSectionLabel}>Your name</p>
         <input className={s.input} value={name} maxLength={20} placeholder="Enter your name"
           aria-label="Your name" autoComplete="off"
@@ -941,7 +935,11 @@ function OnlyOne() {
   return (
     <div className={cx(s.root, isHost && s.rootHost)}>
       <div className={s.top}>
-        <Link href="/games" className={s.back}><IconBack />Games</Link>
+        {(isHost || code.length !== 4) ? (
+          <Link href="/games" className={s.back}><IconBack />Games</Link>
+        ) : (
+          <div style={{ width: 70 }} />
+        )}
         <div className={s.brand}>
           <span className={s.brandOnly}>Only </span>
           <span className={s.brandOne}>One</span>
