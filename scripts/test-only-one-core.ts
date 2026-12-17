@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { CATS, norm, keyMap, scoreRound, ROUNDS } from "../src/lib/games/onlyOneCore";
 
-const rainbow = CATS[0];
+const rainbow   = CATS.find(c => c[0] === "Colors of the rainbow")!;
+const continents = CATS.find(c => c[0] === "Continents")!;
 const ans = (uid: string, text: string) => ({ uid, name: uid, text });
 const by = (rs: ReturnType<typeof scoreRound>, uid: string) => rs.find(r => r.uid === uid)!;
 
@@ -31,7 +32,6 @@ assert.equal(by(r, "a").status, "none");
 assert.equal(by(r, "b").points, 0);
 
 // Aliases count as the same answer (main|alias).
-const continents = CATS[4];
 r = scoreRound(continents, [ans("a", "Oceania"), ans("b", "Australia"), ans("c", "asia")]);
 assert.equal(by(r, "a").status, "dup");
 assert.equal(by(r, "b").status, "dup");
