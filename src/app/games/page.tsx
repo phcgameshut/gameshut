@@ -398,6 +398,42 @@ export default function GamesHub() {
             </div>
           )
         })}
+
+        <div style={{
+          background: "var(--bg-card)",
+          padding: "24px",
+          borderRadius: "16px",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
+          border: "1px solid var(--border-color)",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between"
+        }}>
+          <div>
+            <div style={{ display: "inline-block", fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--color-brand)", background: "var(--color-brand-glow)", padding: "3px 10px", borderRadius: "999px", marginBottom: "10px" }}>
+              Multiplayer party game
+            </div>
+            <h3 style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "8px" }}>Only One</h3>
+            <p style={{ color: "var(--text-secondary)", marginBottom: "20px" }}>
+              Ten rounds, 20 seconds each. Only answers nobody else gave score. Played live on phones with a games master.
+            </p>
+          </div>
+          <Link
+            href="/games/only-one"
+            style={{
+              padding: "12px 20px",
+              borderRadius: "8px",
+              background: "var(--color-brand)",
+              color: "white",
+              border: "none",
+              fontWeight: 600,
+              textAlign: "center",
+              textDecoration: "none"
+            }}
+          >
+            Play Now
+          </Link>
+        </div>
       </div>
 
       <div className="corp-card" style={{ marginTop: "60px" }}>

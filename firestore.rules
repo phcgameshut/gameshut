@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Only One lives entirely under only_one_rooms/{CODE}. Everything else stays locked for browsers
+// (the rest of the site reaches Firestore through firebase-admin, which ignores these rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /only_one_rooms/{room} {
+      // Any signed-in (anonymous) user can read the room state, which holds results only after a round is closed.
+      allow read: if request.auth != null;
+      // Rooms are created by the admin-code protected API route (server side), never by browsers.
+      allow create: if false;
+      // Only the games master can change game state. Identity fields can never change.
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.hostUid
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      match /players/{uid} {
+        allow read: if request.auth != null;
+        // Join: only as yourself, only while the room is in the lobby, with a short name.
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && get(/databases/$(database)/documents/only_one_rooms/$(room)).data.phase == 'lobby'
+          && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 20
+          && request.resource.data.joinedAt == request.time;
+        allow update: if false;
+        // You can leave; the games master can remove anyone.
+        allow delete: if request.auth != null
+          && (request.auth.uid == uid
+              || request.auth.uid == get(/databases/$(database)/documents/only_one_rooms/$(room)).data.hostUid);
+      }
+
+      match /answers/{uid} {
+        // Hidden answers: you can read only your own. The games master can read all.
+        allow read: if request.auth != null
+          && (request.auth.uid == uid
+              || request.auth.uid == get(/databases/$(database)/documents/only_one_rooms/$(room)).data.hostUid);
+        // Write only your own answer, only while that round is open, only once per round.
+        // After the round is scored (phase changes to reveal) every write is rejected.
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/only_one_rooms/$(room)/players/$(uid))
+          && get(/databases/$(database)/documents/only_one_rooms/$(room)).data.phase == 'round'
+          && request.resource.data.keys().hasOnly(['gen', 'round', 'text', 'at'])
+          && request.resource.data.gen == get(/databases/$(database)/documents/only_one_rooms/$(room)).data.gen
+          && request.resource.data.round == get(/databases/$(database)/documents/only_one_rooms/$(room)).data.round
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 60
+          && (resource == null
+              || resource.data.gen != request.resource.data.gen
+              || resource.data.round != request.resource.data.round);
+        allow delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
