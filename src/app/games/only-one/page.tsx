@@ -257,7 +257,7 @@ function Landing({ uid }: { uid: string }) {
         <input className={s.input} type="password" value={adminCode} placeholder="Admin access code"
           aria-label="Admin access code" autoComplete="off"
           onChange={e => setAdminCode(e.target.value)} onKeyDown={e => e.key === "Enter" && host()} />
-        <button className={cx(s.btn, s.btnGhost)} onClick={host} disabled={busy}>
+        <button className={cx(s.btn, s.btnGhostDark)} onClick={host} disabled={busy}>
           {busy ? "Creating room…" : "Create room"}
         </button>
       </div>
