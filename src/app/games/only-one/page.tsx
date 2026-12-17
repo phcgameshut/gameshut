@@ -359,6 +359,8 @@ function OnlyOne() {
   const [connErr, setConnErr] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [offset, setOffset] = useState(0); // server clock minus this device's clock
+  const [offsetKnown, setOffsetKnown] = useState(false);
+  const seenRound = useRef<{ k: string; local: number }>({ k: "", local: 0 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const closingKey = useRef("");
@@ -370,16 +372,20 @@ function OnlyOne() {
     ensureUser().then(u => { if (!dead) setUid(u.uid); })
       .catch(() => { if (!dead) setAuthErr("Could not connect. Check your connection and reload."); });
     (async () => {
-      let best: { rtt: number; off: number } | null = null;
-      for (let i = 0; i < 3; i++) {
-        try {
-          const t0 = Date.now();
-          const j = await (await fetch("/api/only-one/time", { cache: "no-store" })).json();
-          const rtt = Date.now() - t0, off = j.now - (t0 + rtt / 2);
-          if (!best || rtt < best.rtt) best = { rtt, off };
-        } catch { /* try again */ }
+      // Measure server clock minus device clock. Retry so a flaky first request doesn't leave a wrong clock.
+      for (let attempt = 0; attempt < 6 && !dead; attempt++) {
+        let best: { rtt: number; off: number } | null = null;
+        for (let i = 0; i < 3; i++) {
+          try {
+            const t0 = Date.now();
+            const j = await (await fetch("/api/only-one/time", { cache: "no-store" })).json();
+            const rtt = Date.now() - t0, off = j.now - (t0 + rtt / 2);
+            if (typeof j.now === "number" && (!best || rtt < best.rtt)) best = { rtt, off };
+          } catch { /* try again */ }
+        }
+        if (best) { if (!dead) { setOffset(best.off); setOffsetKnown(true); } return; }
+        await new Promise(r => setTimeout(r, 2000));
       }
-      if (!dead && best) setOffset(best.off);
     })();
     return () => { dead = true; };
   }, []);
@@ -419,10 +425,15 @@ function OnlyOne() {
     return () => clearInterval(t);
   }, [phase]);
 
-  const serverNow = now + offset;
   const startedAt = room?.startedAt ?? null;
+  // When this device first saw the current round (local clock). Used if the server clock is unknown.
+  const roundKey = room && room.phase === "round" && startedAt != null ? room.gen + "|" + room.round : "";
+  if (roundKey && seenRound.current.k !== roundKey) seenRound.current = { k: roundKey, local: Date.now() };
+  // Round start expressed in this device's clock.
+  const localStart = startedAt == null ? null : offsetKnown ? startedAt - offset : seenRound.current.local;
+  const tickNow = Math.max(now, seenRound.current.local);
   const left = room && room.phase === "round"
-    ? (startedAt == null ? DUR : Math.min(DUR, Math.max(0, startedAt + DUR - serverNow)))
+    ? (localStart == null ? DUR : Math.min(DUR, Math.max(0, localStart + DUR - tickNow)))
     : DUR;
 
   // games master closes the round a little after zero, to allow for slow connections
@@ -444,10 +455,10 @@ function OnlyOne() {
     }
   }
   useEffect(() => {
-    if (!isHost || !room || room.phase !== "round" || room.startedAt == null) return;
-    if (serverNow >= room.startedAt + DUR + GRACE && Date.now() > retryAt.current) void closeRound();
+    if (!isHost || !room || room.phase !== "round" || localStart == null) return;
+    if (Date.now() >= localStart + DUR + GRACE && Date.now() > retryAt.current) void closeRound();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, isHost, room]);
+  }, [now, isHost, room, localStart]);
 
   // games master actions
   async function act(fn: () => Promise<void>, fail: string) {

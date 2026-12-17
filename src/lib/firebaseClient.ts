@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import { getAuth, signInAnonymously, onAuthStateChanged, type Auth, type User } from "firebase/auth";
-import { getFirestore, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
 
 // Firebase *client* SDK for the browser. It talks to the same Firestore project the server
 // already uses. Everything a browser may touch is locked down by firestore.rules.
@@ -15,7 +15,20 @@ const config = {
 export function getFirebaseApp(): FirebaseApp {
   return getApps().length ? getApp() : initializeApp(config);
 }
-export const getClientDb = (): Firestore => getFirestore(getFirebaseApp());
+
+// Some mobile networks and Wi-Fi proxies buffer Firestore's streaming connection, so a phone only
+// sees updates late (or at the end of a round). Long-polling works on every network.
+let clientDb: Firestore | null = null;
+export const getClientDb = (): Firestore => {
+  if (clientDb) return clientDb;
+  const app = getFirebaseApp();
+  try {
+    clientDb = initializeFirestore(app, { experimentalForceLongPolling: true });
+  } catch {
+    clientDb = getFirestore(app); // already initialised (e.g. hot reload)
+  }
+  return clientDb;
+};
 export const getClientAuth = (): Auth => getAuth(getFirebaseApp());
 
 // Anonymous sign-in. The uid is stored by Firebase in the browser, so a reload keeps the same player.
