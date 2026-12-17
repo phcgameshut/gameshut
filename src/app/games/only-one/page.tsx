@@ -12,14 +12,14 @@ import {
 } from "@/lib/games/onlyOneCore";
 import s from "./OnlyOne.module.css";
 
-// ---------- types ----------
+// ─── types ────────────────────────────────────────────────────────────────────
 type Phase = "lobby" | "round" | "reveal" | "final";
 interface Room {
   hostUid: string; phase: Phase; gen: number; round: number; total: number;
   order: number[]; startedAt: number | null; results: RoundResult[] | null;
   scores: Record<string, number>; key: string[] | null;
 }
-interface Player { uid: string; name: string; at: number }
+interface Player { uid: string; name: string; avatar: string; at: number }
 interface MyAnswer { gen: number; round: number; text: string }
 
 const ROOMS = "only_one_rooms";
@@ -34,31 +34,34 @@ function parseRoom(d: any): Room {
 }
 const catOf = (r: Room) => CATS[r.order[r.round - 1]];
 
-// ---------- avatar colour from name ----------
-const AVATAR_COLOURS = [
-  "#3B5CEB","#7c3aed","#db2777","#dc2626","#d97706",
-  "#16a34a","#0891b2","#9333ea","#ea580c","#0284c7",
+// ─── avatar system ────────────────────────────────────────────────────────────
+// 10 coloured backgrounds with an emoji icon each player picks.
+export const AVATARS: { emoji: string; bg: string }[] = [
+  { emoji: "🦁", bg: "#d97706" },
+  { emoji: "🐬", bg: "#0891b2" },
+  { emoji: "🦊", bg: "#ea580c" },
+  { emoji: "🐧", bg: "#3B5CEB" },
+  { emoji: "🌵", bg: "#16a34a" },
+  { emoji: "🔥", bg: "#dc2626" },
+  { emoji: "⚡", bg: "#7c3aed" },
+  { emoji: "🌊", bg: "#0369a1" },
+  { emoji: "🌸", bg: "#db2777" },
+  { emoji: "🎸", bg: "#374151" },
 ];
-function avatarColour(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLOURS[h % AVATAR_COLOURS.length];
-}
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+const DEFAULT_AVATAR = AVATARS[3]; // blue penguin fallback
+
+function getAvatar(a: string) {
+  return AVATARS.find(x => x.emoji === a) ?? DEFAULT_AVATAR;
 }
 
-// ---------- QR code ----------
+// ─── QR code ─────────────────────────────────────────────────────────────────
 function QRCode({ url }: { url: string }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!canvasRef.current) return;
-    // Dynamic import keeps QR code off the server bundle entirely.
+    if (!ref.current) return;
     import("qrcode").then(QR => {
-      QR.toCanvas(canvasRef.current!, url, {
-        width: 200, margin: 2,
+      QR.toCanvas(ref.current!, url, {
+        width: 180, margin: 2,
         color: { dark: "#0d1117", light: "#ffffff" },
         errorCorrectionLevel: "M",
       }).catch(() => {});
@@ -66,13 +69,14 @@ function QRCode({ url }: { url: string }) {
   }, [url]);
   return (
     <div className={s.qrWrap}>
-      <canvas ref={canvasRef} style={{ borderRadius: 8 }} />
+      <span className={s.qrScanMe}>Scan me</span>
+      <canvas ref={ref} />
       <span className={s.qrLabel}>Scan to join</span>
     </div>
   );
 }
 
-// ---------- icons ----------
+// ─── icons ────────────────────────────────────────────────────────────────────
 const IconBack = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -80,7 +84,7 @@ const IconBack = () => (
   </svg>
 );
 const IconCopy = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="9" y="9" width="13" height="13" rx="2" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
@@ -94,7 +98,7 @@ const IconLock = () => (
   </svg>
 );
 
-// ---------- shared pieces ----------
+// ─── shared pieces ────────────────────────────────────────────────────────────
 function Message({ title, body, children, loading }: {
   title: string; body?: string; children?: React.ReactNode; loading?: boolean;
 }) {
@@ -118,25 +122,75 @@ function ProgressDots({ total, current }: { total: number; current: number }) {
   );
 }
 
-function AvatarGrid({ players, myUid }: { players: Player[]; myUid: string }) {
-  if (!players.length) return <p className={cx(s.notice, s.muted)}>Nobody has joined yet…</p>;
+// Leaderboard — top 5, animated rank changes.
+// prevScores: scores from the round before so we can show up/down arrows.
+const TOP = 5;
+function Leaderboard({
+  players, scores, prevScores, uid,
+}: {
+  players: Player[];
+  scores: Record<string, number>;
+  prevScores: Record<string, number> | null;
+  uid: string;
+}) {
+  const rows = players
+    .map(p => ({ ...p, points: scores[p.uid] ?? 0, prev: prevScores?.[p.uid] ?? 0 }))
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+
+  // Compute previous rank
+  const prevRanked = prevScores
+    ? [...rows].sort((a, b) => (b.prev ?? 0) - (a.prev ?? 0)).map((r, i) => ({ uid: r.uid, rank: i + 1 }))
+    : null;
+  const prevRankMap = new Map(prevRanked?.map(r => [r.uid, r.rank]) ?? []);
+
+  const medals = ["🥇", "🥈", "🥉"];
+  let prev: number | null = null, rank = 0;
+  const top = rows.slice(0, TOP);
+  const rest = rows.length - TOP;
+
   return (
-    <div className={s.avatarGrid}>
-      {players.map(p => (
-        <div key={p.uid} className={cx(s.avatarItem, p.uid === myUid && s.avatarYou)}>
-          <div className={s.avatar} style={{ background: avatarColour(p.name) }}>
-            {initials(p.name)}
+    <div className={s.leaderWrap}>
+      {top.map((p, i) => {
+        if (prev === null || p.points !== prev) rank = i + 1;
+        prev = p.points;
+
+        const prevRank = prevRankMap.get(p.uid);
+        const moved = prevRank != null && prevRank !== rank;
+        const wentUp = prevRank != null && prevRank > rank;
+        const wentDown = prevRank != null && prevRank < rank;
+
+        const av = getAvatar(p.avatar);
+        return (
+          <div
+            key={p.uid}
+            className={cx(
+              s.leaderRow,
+              p.uid === uid && s.leaderMine,
+              moved && wentUp && s.leaderRankUp,
+              moved && wentDown && s.leaderRankDown,
+            )}
+          >
+            <span className={s.leaderRk}>{medals[rank - 1] ?? rank}</span>
+            <div className={s.leaderAvatar} style={{ background: av.bg }}>{av.emoji}</div>
+            <span className={s.leaderNm}>{p.name}{p.uid === uid ? " (you)" : ""}</span>
+            <span className={s.leaderMove}>
+              {wentUp ? "↑" : wentDown ? "↓" : ""}
+            </span>
+            <span className={s.leaderPt}>{p.points}</span>
           </div>
-          <span className={s.avatarName}>{p.name}{p.uid === myUid ? " (you)" : ""}</span>
-        </div>
-      ))}
+        );
+      })}
+      {rest > 0 && (
+        <p className={s.leaderMore}>+{rest} more player{rest > 1 ? "s" : ""}</p>
+      )}
     </div>
   );
 }
 
-function Board({ players, scores, uid }: { players: Player[]; scores: Record<string, number>; uid: string }) {
+// Full board for the final screen (no cap)
+function FullBoard({ players, scores, uid }: { players: Player[]; scores: Record<string, number>; uid: string }) {
   const rows = players
-    .map(p => ({ uid: p.uid, name: p.name, points: scores[p.uid] || 0 }))
+    .map(p => ({ ...p, points: scores[p.uid] ?? 0 }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
   let prev: number | null = null, rank = 0;
   const medals = ["🥇", "🥈", "🥉"];
@@ -153,31 +207,11 @@ function Board({ players, scores, uid }: { players: Player[]; scores: Record<str
           </li>
         );
       })}
-      {!rows.length && <li><span /><span className={s.muted}>No players</span><span /></li>}
     </ol>
   );
 }
 
-// Host-only player list (with remove button)
-function NameChips({ players, onRemove }: { players: Player[]; onRemove?: (uid: string) => void }) {
-  return (
-    <ul className={s.names}>
-      {players.map(p => (
-        <li key={p.uid} className={onRemove ? "" : s.noRemove}>
-          {p.name}
-          {onRemove && (
-            <button className={cx(s.btn, s.btnGhost, s.btnTiny)} aria-label={"Remove " + p.name}
-              onClick={() => onRemove(p.uid)}>
-              Remove
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// ---------- landing: join or host ----------
+// ─── landing: join or host ────────────────────────────────────────────────────
 function Landing({ uid }: { uid: string }) {
   const router = useRouter();
   const [code, setCode] = useState("");
@@ -201,9 +235,7 @@ function Landing({ uid }: { uid: string }) {
         body: JSON.stringify({ adminCode }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(r.status === 403
-        ? "That admin access code is not correct."
-        : (j.error || "Could not create the room."));
+      if (!r.ok) throw new Error(r.status === 403 ? "That admin access code is not correct." : (j.error || "Could not create the room."));
       router.push("/games/only-one?room=" + j.code);
     } catch (e: any) { setMsg(e.message || "Could not create the room."); setBusy(false); }
   }
@@ -221,7 +253,7 @@ function Landing({ uid }: { uid: string }) {
       <div className={s.divider}>or</div>
       <div className={cx(s.card, s.stack)}>
         <h2>Host a game</h2>
-        <p className={s.notice}>Games masters run the game and do not play. Hosting needs the admin access code.</p>
+        <p className={s.notice}>Games masters run the game and do not play. Needs the admin access code.</p>
         <input className={s.input} type="password" value={adminCode} placeholder="Admin access code"
           aria-label="Admin access code" autoComplete="off"
           onChange={e => setAdminCode(e.target.value)} onKeyDown={e => e.key === "Enter" && host()} />
@@ -234,37 +266,82 @@ function Landing({ uid }: { uid: string }) {
   );
 }
 
-// ---------- join with a name ----------
+// ─── join with a name + avatar picker ────────────────────────────────────────
 function JoinName({ code, uid }: { code: string; uid: string }) {
   const [name, setName] = useState(() => {
     try { return localStorage.getItem("only-one-name") || ""; } catch { return ""; }
   });
+  const [avatarEmoji, setAvatarEmoji] = useState(() => {
+    try { return localStorage.getItem("only-one-avatar") || AVATARS[0].emoji; } catch { return AVATARS[0].emoji; }
+  });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+
   async function go() {
     const n = name.trim().slice(0, 20);
     if (!n) { setMsg("Type a name to join."); return; }
-    try { localStorage.setItem("only-one-name", n); } catch { /* ignore */ }
+    try { localStorage.setItem("only-one-name", n); localStorage.setItem("only-one-avatar", avatarEmoji); } catch { /* ignore */ }
     setBusy(true); setMsg("");
     try {
       await setDoc(doc(getClientDb(), ROOMS, code, "players", uid),
-        { name: n, joinedAt: serverTimestamp() });
+        { name: n, avatar: avatarEmoji, joinedAt: serverTimestamp() });
     } catch { setMsg("Could not join. The game may have already started."); setBusy(false); }
   }
+
+  const chosen = getAvatar(avatarEmoji);
   return (
-    <div className={cx(s.card, s.stack)}>
-      <h2>Join room <span style={{ color: "var(--oo-blue)" }}>{code}</span></h2>
-      <p className={s.notice}>Pick the name that shows on the leaderboard.</p>
-      <input className={s.input} value={name} maxLength={20} placeholder="Your name"
-        aria-label="Your name" autoComplete="off"
-        onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} />
-      <button className={s.btn} onClick={go} disabled={busy}>Join game</button>
+    <div className={s.joinCard}>
+      {/* Big chosen avatar preview */}
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+        <div style={{
+          width: 72, height: 72, borderRadius: "50%",
+          background: chosen.bg, display: "flex", alignItems: "center",
+          justifyContent: "center", fontSize: "2.2rem",
+          boxShadow: `0 4px 20px ${chosen.bg}55`,
+          transition: "background 0.2s, box-shadow 0.2s",
+        }}>
+          {chosen.emoji}
+        </div>
+        <p className={s.joinTitle}>Pick your look</p>
+        <p className={s.joinSubtitle}>Choose an avatar and enter your name</p>
+      </div>
+
+      {/* Avatar options */}
+      <div>
+        <p className={s.joinSectionLabel}>Your avatar</p>
+        <div className={s.avatarPicker}>
+          {AVATARS.map(a => (
+            <button
+              key={a.emoji}
+              className={cx(s.avatarOption, a.emoji === avatarEmoji && s.avatarOptionSelected)}
+              style={{ background: a.bg }}
+              aria-label={`Avatar ${a.emoji}`}
+              aria-pressed={a.emoji === avatarEmoji}
+              onClick={() => setAvatarEmoji(a.emoji)}
+            >
+              {a.emoji}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Name input */}
+      <div>
+        <p className={s.joinSectionLabel}>Your name</p>
+        <input className={s.input} value={name} maxLength={20} placeholder="Enter your name"
+          aria-label="Your name" autoComplete="off"
+          onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && go()} />
+      </div>
+
+      <button className={s.btn} onClick={go} disabled={busy}>
+        {busy ? "Joining…" : "Join game"}
+      </button>
       {msg && <p className={s.err} role="alert">{msg}</p>}
     </div>
   );
 }
 
-// ---------- lobby ----------
+// ─── lobby ────────────────────────────────────────────────────────────────────
 function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
   code: string; host: boolean; players: Player[]; myUid: string;
   onStart: () => void; onRemove: (u: string) => void; busy: boolean; err: string;
@@ -276,69 +353,138 @@ function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
 
   function copy() {
     navigator.clipboard?.writeText(joinUrl)
-      .then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); })
+      .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })
       .catch(() => {});
   }
   const n = players.length;
 
-  if (host) return (
-    <div className={s.stack}>
-      <div className={cx(s.card, s.stack)}>
-        <h2>Waiting for players</h2>
-        <p className={s.notice}>
-          Project this screen. Players scan the QR code or type the room code.
-          You run the game and do not play. Need at least 2 players to start.
-        </p>
-
-        {/* Room code + QR side by side on wider screens */}
-        <div className={s.codeWrap}>
-          <div className={s.code} aria-label={"Room code " + code.split("").join(" ")}>{code}</div>
-          <span className={s.codeLabel}>Room code</span>
+  if (host) {
+    // Fill empty slots so the grid always shows at least 8 slots
+    const slots = Math.max(players.length, 8);
+    return (
+      <div className={s.stack}>
+        {/* Scrolling ticker */}
+        <div className={s.ticker}>
+          <span className={s.tickerInner}>
+            gameshut.ng/games/only-one &nbsp;★&nbsp; Room code: {code} &nbsp;★&nbsp;
+            Scan the QR code or type the room code to join &nbsp;★&nbsp;
+            {ROUNDS} rounds · {DUR / 1000} seconds each &nbsp;★&nbsp;
+            gameshut.ng/games/only-one &nbsp;★&nbsp; Room code: {code} &nbsp;★&nbsp;
+            Scan the QR code or type the room code to join &nbsp;★&nbsp;
+          </span>
         </div>
 
-        <QRCode url={joinUrl} />
+        <div className={s.lobbyPanel}>
+          {/* QR + code side by side */}
+          <div className={s.lobbyJoin}>
+            <QRCode url={joinUrl} />
+            <div className={s.lobbyRight}>
+              <div>
+                <p className={s.codeLabel}>Room code — tap to copy</p>
+                <div
+                  className={s.code}
+                  aria-label={"Room code " + code.split("").join(" ")}
+                  onClick={copy}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={e => e.key === "Enter" && copy()}
+                >
+                  {code}
+                </div>
+                <p className={s.codeHint}>{copied ? "✓ Copied!" : "gameshut.ng/games/only-one"}</p>
+              </div>
+              <button className={cx(s.btn, s.btnGhost)} onClick={copy} style={{ marginTop: 2 }}>
+                <IconCopy />{copied ? "Link copied!" : "Copy invite link"}
+              </button>
+            </div>
+          </div>
 
-        <button className={cx(s.btn, s.btnGhost)} onClick={copy}>
-          <IconCopy />{copied ? "Link copied!" : "Copy invite link"}
-        </button>
+          {/* Player count + player slot grid */}
+          <div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.9rem" }}>
+                In the room
+              </p>
+              <div className={s.countBadge}>
+                <div className={s.countDot} />
+                {n} {n === 1 ? "player" : "players"}
+              </div>
+            </div>
+            <div className={s.slotGrid}>
+              {Array.from({ length: slots }, (_, i) => {
+                const p = players[i];
+                if (p) {
+                  const av = getAvatar(p.avatar);
+                  return (
+                    <div key={p.uid} className={s.slot}>
+                      <div className={s.slotAvatar} style={{ background: av.bg }}>{av.emoji}</div>
+                      <span className={s.slotName}>{p.name}</span>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={"empty-" + i} className={s.slotEmpty}>
+                    <div className={s.slotAvatarEmpty}>?</div>
+                    <span className={s.slotName}>Waiting…</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-        <div className={s.countBadge}>
-          <div className={s.countDot} />
-          {n} {n === 1 ? "player" : "players"} in room
+          {/* Remove chips (host only) */}
+          {n > 0 && (
+            <ul className={s.names}>
+              {players.map(p => (
+                <li key={p.uid}>
+                  {p.name}
+                  <button className={cx(s.btn, s.btnGhost, s.btnTiny)}
+                    aria-label={"Remove " + p.name} onClick={() => onRemove(p.uid)}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <button className={s.btn} onClick={onStart} disabled={busy || n < 2}>
+            {n < 2 ? `Start game (need ${2 - n} more)` : "Start game →"}
+          </button>
+          {err && <p className={s.err} role="alert">{err}</p>}
         </div>
-
-        {/* Avatar grid */}
-        <AvatarGrid players={players} myUid={myUid} />
-
-        {/* Host also has chip list for removal */}
-        {n > 0 && <NameChips players={players} onRemove={onRemove} />}
-
-        <button className={s.btn} onClick={onStart} disabled={busy || n < 2}>
-          Start game {n < 2 ? `(need ${2 - n} more)` : ""}
-        </button>
-        {err && <p className={s.err} role="alert">{err}</p>}
       </div>
-    </div>
-  );
+    );
+  }
 
+  // Player waiting screen
   return (
     <div className={cx(s.card, s.stack)}>
-      <h2>You're in!</h2>
+      <h2>You're in! 🎉</h2>
       <p className={s.notice}>
-        Waiting for the games master to start. {ROUNDS} rounds, {DUR / 1000} seconds each.
-        Each round, type one correct answer that nobody else picks to score a point.
+        Waiting for the games master to start. {ROUNDS} rounds, {DUR / 1000}s each.
+        Give one correct answer that nobody else picks to score a point.
       </p>
       <div className={s.countBadge}>
         <div className={s.countDot} />
         {n} {n === 1 ? "player" : "players"} in room <strong style={{ marginLeft: 4 }}>{code}</strong>
       </div>
-      <AvatarGrid players={players} myUid={myUid} />
+      <div className={s.avatarGrid}>
+        {players.map(p => {
+          const av = getAvatar(p.avatar);
+          return (
+            <div key={p.uid} className={cx(s.avatarItem, p.uid === myUid && s.avatarYou)}>
+              <div className={s.avatar} style={{ background: av.bg }}>{av.emoji}</div>
+              <span className={s.avatarName}>{p.name}{p.uid === myUid ? " (you)" : ""}</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-// ---------- round ----------
-function Clock({ room, left }: { room: Room; left: number }) {
+// ─── round clock ─────────────────────────────────────────────────────────────
+function Clock({ room, left, children }: { room: Room; left: number; children?: React.ReactNode }) {
   const cat = catOf(room);
   const prompt = cat ? categoryPrompt(cat[0]) : "";
   const secs = Math.ceil(left / 1000);
@@ -357,10 +503,12 @@ function Clock({ room, left }: { room: Room; left: number }) {
       <div className={cx(s.bar, low && s.barLow)}>
         <i style={{ transform: `scaleX(${left / DUR})` }} />
       </div>
+      {children}
     </div>
   );
 }
 
+// ─── player round ─────────────────────────────────────────────────────────────
 function PlayerRound({ room, code, uid, left, mine }: {
   room: Room; code: string; uid: string; left: number; mine: MyAnswer | null;
 }) {
@@ -373,10 +521,7 @@ function PlayerRound({ room, code, uid, left, mine }: {
   const saved = mine && mine.gen === room.gen && mine.round === room.round ? mine.text : null;
   const locked = saved ?? sentText;
 
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 50);
-    return () => clearTimeout(t);
-  }, []);
+  useEffect(() => { const t = setTimeout(() => inputRef.current?.focus(), 50); return () => clearTimeout(t); }, []);
 
   async function submit(auto: boolean) {
     if (locked !== null || sending.current) return;
@@ -393,7 +538,6 @@ function PlayerRound({ room, code, uid, left, mine }: {
     sending.current = false;
   }
 
-  // Auto-submit when time hits zero.
   useEffect(() => {
     if (left === 0 && locked === null) void submit(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -422,28 +566,35 @@ function PlayerRound({ room, code, uid, left, mine }: {
   );
 }
 
+// ─── host round ───────────────────────────────────────────────────────────────
 function HostRound({ room, left, answered, total, onClose, err }: {
   room: Room; left: number; answered: number; total: number; onClose: () => void; err: string;
 }) {
   return (
     <div className={s.stack}>
-      <Clock room={room} left={left} />
-      <div className={cx(s.card, s.stack)}>
-        <h2>Answers coming in</h2>
-        <div className={s.countBadge}>
-          <div className={s.countDot} />
-          {answered} of {total} answered
+      {/* Answered count lives inside the clock card */}
+      <Clock room={room} left={left}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div className={s.countBadge}>
+            <div className={s.countDot} />
+            {answered} of {total} answered
+          </div>
+          <button className={cx(s.btn, s.btnGhost)} style={{ width: "auto", padding: "8px 16px", minHeight: 40 }}
+            onClick={onClose}>
+            Close round
+          </button>
         </div>
-        <button className={cx(s.btn, s.btnGhost)} onClick={onClose}>Close round now</button>
         {err && <p className={s.err} role="alert">{err}</p>}
-      </div>
+      </Clock>
     </div>
   );
 }
 
-// ---------- reveal ----------
-function Reveal({ room, players, uid, host, onNext, busy, err }: {
-  room: Room; players: Player[]; uid: string; host: boolean; onNext: () => void; busy: boolean; err: string;
+// ─── reveal ───────────────────────────────────────────────────────────────────
+function Reveal({ room, players, uid, host, prevScores, onNext, busy, err }: {
+  room: Room; players: Player[]; uid: string; host: boolean;
+  prevScores: Record<string, number> | null;
+  onNext: () => void; busy: boolean; err: string;
 }) {
   const cat = catOf(room), res = room.results || [];
   const groups = new Map<string, { status: RoundResult["status"]; text: string; items: RoundResult[] }>();
@@ -461,8 +612,10 @@ function Reveal({ room, players, uid, host, onNext, busy, err }: {
   const order = { unique: 0, dup: 1, invalid: 2, none: 3 };
   const list = [...groups.values()].sort((a, b) => order[a.status] - order[b.status]);
   const last = room.round >= room.total;
+
   return (
     <div className={s.stack}>
+      {/* Results card */}
       <div className={cx(s.card, s.stack)}>
         <div>
           <p className={s.eyebrow}>Round {room.round} of {room.total} — results</p>
@@ -483,7 +636,7 @@ function Reveal({ room, players, uid, host, onNext, busy, err }: {
             mine && s.me,
           );
           return (
-            <div key={i} className={cls} style={{ animationDelay: `${i * 60}ms` }}>
+            <div key={i} className={cls} style={{ animationDelay: `${i * 70}ms` }}>
               <div style={{ minWidth: 0 }}>
                 <div className={cx(s.ans, (gr.status === "unique" || gr.status === "dup") && s.cap)}>
                   {gr.status === "none" ? "No answer" : gr.text}
@@ -499,10 +652,13 @@ function Reveal({ room, players, uid, host, onNext, busy, err }: {
           <p>{(room.key || []).join(", ")}</p>
         </details>
       </div>
+
+      {/* Leaderboard — shown at end of reveal, with rank-change animation */}
       <div className={cx(s.card, s.stack)}>
-        <h2>Scores</h2>
-        <Board players={players} scores={room.scores} uid={uid} />
+        <h2>Leaderboard</h2>
+        <Leaderboard players={players} scores={room.scores} prevScores={prevScores} uid={uid} />
       </div>
+
       {host && (
         <button className={s.btn} onClick={onNext} disabled={busy}>
           {last ? "Show final results" : "Next round →"}
@@ -514,16 +670,16 @@ function Reveal({ room, players, uid, host, onNext, busy, err }: {
   );
 }
 
-// ---------- final ----------
+// ─── final ────────────────────────────────────────────────────────────────────
 function Final({ room, players, uid, host, onNew, busy, err }: {
   room: Room; players: Player[]; uid: string; host: boolean; onNew: () => void; busy: boolean; err: string;
 }) {
   const rows = players
-    .map(p => ({ uid: p.uid, name: p.name, points: room.scores[p.uid] || 0 }))
+    .map(p => ({ ...p, points: room.scores[p.uid] ?? 0 }))
     .sort((a, b) => b.points - a.points);
   const top = rows.length ? rows[0].points : 0;
   const winners = rows.filter(r => r.points === top).map(r => r.name);
-  const iWon = rows.some(r => r.uid === uid && r.points === top && rows.filter(x => x.points === top).length === 1);
+  const iWon = uid && rows[0]?.uid === uid && rows.filter(r => r.points === top).length === 1;
 
   return (
     <div className={s.stack}>
@@ -536,7 +692,7 @@ function Final({ room, players, uid, host, onNew, busy, err }: {
               : `Tie: ${winners.join(" & ")}`}
           </div>
         </div>
-        <Board players={players} scores={room.scores} uid={uid} />
+        <FullBoard players={players} scores={room.scores} uid={uid} />
       </div>
       {host
         ? <button className={s.btn} onClick={onNew} disabled={busy}>Play again</button>
@@ -547,7 +703,7 @@ function Final({ room, players, uid, host, onNew, busy, err }: {
   );
 }
 
-// ---------- main ----------
+// ─── main ─────────────────────────────────────────────────────────────────────
 function OnlyOne() {
   const sp = useSearchParams();
   const code = (sp.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -568,12 +724,15 @@ function OnlyOne() {
   const [err, setErr] = useState("");
   const closingKey = useRef("");
   const retryAt = useRef(0);
+  // Track scores from the previous round so the leaderboard can show movement
+  const prevScoresRef = useRef<Record<string, number> | null>(null);
+  const [prevScores, setPrevScores] = useState<Record<string, number> | null>(null);
+  const lastRevealRound = useRef("");
 
   // Sign in anonymously + measure clock offset
   useEffect(() => {
     let dead = false;
-    ensureUser()
-      .then(u => { if (!dead) setUid(u.uid); })
+    ensureUser().then(u => { if (!dead) setUid(u.uid); })
       .catch(() => { if (!dead) setAuthErr("Could not connect. Check your connection and reload."); });
     (async () => {
       for (let attempt = 0; attempt < 6 && !dead; attempt++) {
@@ -599,13 +758,31 @@ function OnlyOne() {
     const rref = doc(getClientDb(), ROOMS, code);
     const bad = () => setConnErr(true);
     const u1 = onSnapshot(rref, snap => {
-      setRoom(snap.exists() ? parseRoom(snap.data()) : null);
+      const newRoom = snap.exists() ? parseRoom(snap.data()) : null;
+      setRoom(prev => {
+        // When transitioning into reveal, snapshot the scores-before-this-round
+        if (newRoom && newRoom.phase === "reveal") {
+          const revKey = newRoom.gen + "|" + newRoom.round;
+          if (lastRevealRound.current !== revKey) {
+            lastRevealRound.current = revKey;
+            // prevScores = current scores minus this round's deltas
+            if (newRoom.results) {
+              const before: Record<string, number> = { ...(newRoom.scores || {}) };
+              newRoom.results.forEach(r => { before[r.uid] = (before[r.uid] ?? 0) - r.points; });
+              prevScoresRef.current = before;
+              setPrevScores(before);
+            }
+          }
+        }
+        return newRoom;
+      });
       setConnErr(false);
     }, bad);
     const u2 = onSnapshot(collection(rref, "players"), snap => {
       setPlayers(snap.docs.map(d => ({
         uid: d.id,
         name: String(d.data().name || "Player"),
+        avatar: String(d.data().avatar || AVATARS[0].emoji),
         at: d.data().joinedAt?.toMillis?.() ?? Date.now(),
       })).sort((a, b) => a.at - b.at));
       setPlayersLoaded(true);
@@ -638,18 +815,14 @@ function OnlyOne() {
   }, [phase]);
 
   const startedAt = room?.startedAt ?? null;
-  const roundKey = room && room.phase === "round" && startedAt != null
-    ? room.gen + "|" + room.round : "";
-  if (roundKey && seenRound.current.k !== roundKey)
-    seenRound.current = { k: roundKey, local: Date.now() };
-  const localStart = startedAt == null ? null
-    : offsetKnown ? startedAt - offset : seenRound.current.local;
+  const roundKey = room && room.phase === "round" && startedAt != null ? room.gen + "|" + room.round : "";
+  if (roundKey && seenRound.current.k !== roundKey) seenRound.current = { k: roundKey, local: Date.now() };
+  const localStart = startedAt == null ? null : offsetKnown ? startedAt - offset : seenRound.current.local;
   const tickNow = Math.max(now, seenRound.current.local);
   const left = room && room.phase === "round"
     ? (localStart == null ? DUR : Math.min(DUR, Math.max(0, localStart + DUR - tickNow)))
     : DUR;
 
-  // Auto-close round (host)
   async function closeRound() {
     if (!room || !isHost) return;
     const k = room.gen + "|" + room.round;
@@ -675,7 +848,6 @@ function OnlyOne() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, isHost, room, localStart]);
 
-  // Host actions
   async function act(fn: () => Promise<void>, fail: string) {
     if (busy) return;
     setBusy(true); setErr("");
@@ -709,7 +881,7 @@ function OnlyOne() {
   const removePlayer = (pid: string) =>
     act(() => deleteDoc(doc(rref(), "players", pid)), "Could not remove that player.");
 
-  // ---------- render ----------
+  // ─── render ───────────────────────────────────────────────────────────────
   let role = "";
   let body: React.ReactNode;
   const iAmPlayer = !!uid && players.some(p => p.uid === uid);
@@ -727,10 +899,8 @@ function OnlyOne() {
   } else if (room === null) {
     body = (
       <Message title="Room not found"
-        body={`No room with the code ${code}. Check the code with your games master.`}>
-        <Link href="/games/only-one" className={s.btn} style={{ textDecoration: "none" }}>
-          Back
-        </Link>
+        body={`No room with code ${code}. Check the code with your games master.`}>
+        <Link href="/games/only-one" className={s.btn} style={{ textDecoration: "none" }}>Back</Link>
       </Message>
     );
   } else {
@@ -761,7 +931,7 @@ function OnlyOne() {
 
     } else if (room.phase === "reveal") {
       body = <Reveal room={room} players={players} uid={uid} host={isHost}
-               onNext={nextRound} busy={busy} err={err} />;
+               prevScores={prevScores} onNext={nextRound} busy={busy} err={err} />;
     } else {
       body = <Final room={room} players={players} uid={uid} host={isHost}
                onNew={newGame} busy={busy} err={err} />;
@@ -769,7 +939,7 @@ function OnlyOne() {
   }
 
   return (
-    <div className={s.root}>
+    <div className={cx(s.root, isHost && s.rootHost)}>
       <div className={s.top}>
         <Link href="/games" className={s.back}><IconBack />Games</Link>
         <div className={s.brand}>
@@ -786,9 +956,7 @@ function OnlyOne() {
 export default function OnlyOnePage() {
   return (
     <Suspense fallback={
-      <div className={s.root}>
-        <Message title="Loading…" loading />
-      </div>
+      <div className={s.root}><Message title="Loading…" loading /></div>
     }>
       <OnlyOne />
     </Suspense>
