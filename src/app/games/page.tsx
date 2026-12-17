@@ -13,6 +13,9 @@ import { getPlayerAvatarSVG } from "../login/page";
 import { showToast } from "@/lib/toast";
 import ShareResult from "./components/ShareResult";
 
+// Only One is live but link-only (/games/only-one). Set to true to list it on this page.
+const SHOW_ONLY_ONE_CARD = false;
+
 export default function GamesHub() {
   const [challenges, setChallenges] = useState<DailyChallenge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -399,6 +402,7 @@ export default function GamesHub() {
           )
         })}
 
+        {SHOW_ONLY_ONE_CARD && (
         <div style={{
           background: "var(--bg-card)",
           padding: "24px",
@@ -434,6 +438,7 @@ export default function GamesHub() {
             Play Now
           </Link>
         </div>
+        )}
       </div>
 
       <div className="corp-card" style={{ marginTop: "60px" }}>

@@ -4,11 +4,12 @@ import { getFirestore, type Firestore } from "firebase/firestore";
 
 // Firebase *client* SDK for the browser. It talks to the same Firestore project the server
 // already uses. Everything a browser may touch is locked down by firestore.rules.
+// The web config is public by design (it ships to every browser); env vars override it.
 const config = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyARShB6JjstbMW_yptcOtBEcepbbG73plg",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "gameshut-5d5a9.firebaseapp.com",
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "gameshut-5d5a9",
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:712219414901:web:b50e249276e928919fc33c",
 };
 
 export function getFirebaseApp(): FirebaseApp {
