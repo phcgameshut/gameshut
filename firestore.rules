@@ -23,7 +23,7 @@ service cloud.firestore {
         allow create: if request.auth != null
           && request.auth.uid == uid
           && get(/databases/$(database)/documents/only_one_rooms/$(room)).data.phase == 'lobby'
-          && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
+          && request.resource.data.keys().hasOnly(['name', 'avatar', 'joinedAt'])
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
           && request.resource.data.name.size() <= 20
