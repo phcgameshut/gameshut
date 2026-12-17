@@ -484,15 +484,19 @@ function Clock({ room, left, children }: { room: Room; left: number; children?: 
   const secs = Math.ceil(left / 1000);
   const low = left <= 5000;
   return (
-    <div className={cx(s.card, s.stack)}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <p className={s.eyebrow}>Round {room.round} of {room.total}</p>
-        <ProgressDots total={room.total} current={room.round} />
+    <div className={s.clockCard}>
+      <div className={s.clockTop}>
+        <p className={s.clockEyebrow}>Round {room.round} of {room.total}</p>
+        <div className={s.progressDots} aria-hidden="true">
+          {Array.from({ length: room.total }, (_, i) => (
+            <div key={i} className={cx(s.dot, i < room.round && s.dotDone, i === room.round - 1 && s.dotNow)} />
+          ))}
+        </div>
       </div>
-      <h1 className={s.cat}>{prompt}</h1>
+      <h1 className={s.catQuestion}>{prompt}</h1>
       <div className={cx(s.row, s.spread)}>
         <div className={cx(s.secs, low && s.secsLow)} aria-live="off">{secs}</div>
-        <span className={cx(s.muted, s.small)}>seconds left</span>
+        <span className={s.secsLabel}>seconds left</span>
       </div>
       <div className={cx(s.bar, low && s.barLow)}>
         <i style={{ transform: `scaleX(${left / DUR})` }} />
@@ -625,7 +629,8 @@ function Reveal({ room, players, uid, host, prevScores, onNext, busy, err }: {
           const cls = cx(
             s.group,
             gr.status === "unique" && s.one,
-            (gr.status === "dup" || gr.status === "none") && s.dup,
+            gr.status === "dup" && s.dup,
+            gr.status === "none" && s.none,
             gr.status === "invalid" && s.bad,
             mine && s.me,
           );
@@ -934,6 +939,7 @@ function OnlyOne() {
 
   return (
     <div className={cx(s.root, isHost && s.rootHost)}>
+      <div className={s.inner}>
       <div className={s.top}>
         {(isHost || code.length !== 4) ? (
           <Link href="/games" className={s.back}><IconBack />Games</Link>
@@ -947,6 +953,7 @@ function OnlyOne() {
         <div className={s.role}>{role}</div>
       </div>
       {body}
+      </div>
     </div>
   );
 }
