@@ -18,10 +18,9 @@
   --oo-green: #16a34a;
   --oo-red: #dc2626;
 
-  /* Full-bleed game background */
+  /* Full-bleed game background — extends behind site chrome */
+  position: relative;
   min-height: 100dvh;
-  background: linear-gradient(160deg, #1a1f3c 0%, #0f1322 55%, #1c1040 100%);
-
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -30,6 +29,15 @@
   align-items: center;
   color: var(--oo-fg);
   overflow-x: hidden;
+}
+
+/* Pseudo-element covers the entire viewport regardless of column width */
+.root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(160deg, #1a1f3c 0%, #0f1322 55%, #1c1040 100%);
+  z-index: -1;
 }
 
 /* Inner content column */

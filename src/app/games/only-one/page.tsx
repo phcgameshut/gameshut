@@ -501,13 +501,13 @@ function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
 
   // Player waiting screen
   return (
-    <div className={cx(s.card, s.stack)}>
-      <h2>You're in! 🎉</h2>
-      <p className={s.notice}>
+    <div className={s.waitCard}>
+      <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 800, color: "#fff" }}>You're in! 🎉</h2>
+      <p className={s.waitNotice}>
         Waiting for the games master to start. {ROUNDS} rounds, {DUR / 1000}s each.
         Give one correct answer that nobody else picks to score a point.
       </p>
-      <div className={s.countBadge}>
+      <div className={s.countBadge} style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff" }}>
         <div className={s.countDot} />
         {n} {n === 1 ? "player" : "players"} in room <strong style={{ marginLeft: 4 }}>{code}</strong>
       </div>
@@ -599,7 +599,7 @@ function PlayerRound({ room, code, uid, left, mine }: {
           {locked}
         </div>
       ) : (
-        <div className={cx(s.card, s.stack)}>
+        <div className={cx(s.answerCard, s.stack)}>
           <input ref={inputRef} className={s.input} value={text} maxLength={60}
             placeholder="Type your answer" aria-label="Your answer"
             autoComplete="off" autoCapitalize="off" spellCheck={false}
@@ -622,8 +622,8 @@ function HostRound({ room, left, answered, total, onClose, err }: {
       {/* Answered count lives inside the clock card */}
       <Clock room={room} left={left}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div className={s.countBadge}>
-            <div className={s.countDot} />
+          <div className={s.answeredBadge}>
+            <div className={s.answeredDot} />
             {answered} of {total} answered
           </div>
           <button className={cx(s.btn, s.btnGhost)} style={{ width: "auto", padding: "8px 16px", minHeight: 40 }}
@@ -631,7 +631,7 @@ function HostRound({ room, left, answered, total, onClose, err }: {
             Close round
           </button>
         </div>
-        {err && <p className={s.err} role="alert">{err}</p>}
+        {err && <p style={{ color: "#ff6b6b", fontSize: "0.875rem", margin: 0 }} role="alert">{err}</p>}
       </Clock>
     </div>
   );
@@ -712,7 +712,7 @@ function Reveal({ room, players, uid, host, prevScores, onNext, busy, err }: {
           {last ? "Show final results" : "Next round →"}
         </button>
       )}
-      {!host && <p className={s.notice} style={{ textAlign: "center" }}>Waiting for the games master…</p>}
+      {!host && <p className={s.notice} style={{ textAlign: "center", color: "rgba(255,255,255,0.5)" }}>Waiting for the games master…</p>}
       {err && <p className={s.err} role="alert">{err}</p>}
     </div>
   );
@@ -744,7 +744,7 @@ function Final({ room, players, uid, host, onNew, busy, err }: {
       </div>
       {host
         ? <button className={s.btn} onClick={onNew} disabled={busy}>Play again</button>
-        : <p className={s.notice} style={{ textAlign: "center" }}>Waiting for the games master to start a new game.</p>
+        : <p className={s.notice} style={{ textAlign: "center", color: "rgba(255,255,255,0.5)" }}>Waiting for the games master to start a new game.</p>
       }
       {err && <p className={s.err} role="alert">{err}</p>}
     </div>
