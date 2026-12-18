@@ -229,6 +229,7 @@ export default function AdminDashboard() {
   
   // Game Analytics Tab State
   const [analyticsTimeline, setAnalyticsTimeline] = useState<"overall" | string>("overall");
+  const [financeTheme, setFinanceTheme] = useState(false);
 
 
 
@@ -3471,7 +3472,6 @@ export default function AdminDashboard() {
           };
 
           const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
-          const [financeTheme, setFinanceTheme] = useState(false);
 
           return (
             <div style={{ display: "grid", gap: "24px" }}>
