@@ -8,7 +8,7 @@ import {
 } from "firebase/firestore";
 import { ensureUser, getClientDb, getClientAuth } from "@/lib/firebaseClient";
 import {
-  CATS, DUR, GRACE, ROUNDS, norm, pickRoundOrder, categoryPrompt, type RoundResult,
+  CATS, DUR, GRACE, ROUNDS, norm, pickRoundOrder, categoryPrompt, PACKS, type RoundResult,
 } from "@/lib/games/onlyOneCore";
 import s from "./OnlyOne.module.css";
 
@@ -338,9 +338,10 @@ function JoinName({ code, uid }: { code: string; uid: string }) {
 // ─── lobby ────────────────────────────────────────────────────────────────────
 function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
   code: string; host: boolean; players: Player[]; myUid: string;
-  onStart: () => void; onRemove: (u: string) => void; busy: boolean; err: string;
+  onStart: (packs: string[]) => void; onRemove: (u: string) => void; busy: boolean; err: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [selectedPacks, setSelectedPacks] = useState<string[]>(["general"]);
   const joinUrl = typeof window !== "undefined"
     ? window.location.origin + "/games/only-one?room=" + code
     : "/games/only-one?room=" + code;
@@ -350,6 +351,16 @@ function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
       .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })
       .catch(() => {});
   }
+
+  function togglePack(id: string) {
+    setSelectedPacks(prev =>
+      prev.includes(id)
+        ? prev.length === 1 ? prev  // must keep at least one
+        : prev.filter(p => p !== id)
+        : [...prev, id]
+    );
+  }
+
   const n = players.length;
 
   if (host) {
@@ -441,7 +452,45 @@ function Lobby({ code, host, players, myUid, onStart, onRemove, busy, err }: {
             </ul>
           )}
 
-          <button className={s.btn} onClick={onStart} disabled={busy || n < 2}>
+          {/* Pack selector */}
+          <div>
+            <p style={{ margin: "0 0 8px", fontWeight: 700, fontSize: "0.85rem" }}>Category pack</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {PACKS.map(pack => {
+                const active = selectedPacks.includes(pack.id);
+                return (
+                  <button
+                    key={pack.id}
+                    onClick={() => togglePack(pack.id)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 12,
+                      padding: "12px 14px", borderRadius: 14, cursor: "pointer",
+                      border: active ? "2px solid #3B5CEB" : "2px solid #e5e7eb",
+                      background: active ? "#EEF1FD" : "#f5f6fa",
+                      textAlign: "left", width: "100%",
+                      transition: "border-color 0.15s, background 0.15s",
+                    }}
+                  >
+                    <span style={{ fontSize: "1.5rem", lineHeight: 1 }}>{pack.emoji}</span>
+                    <span style={{ flex: 1 }}>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: "0.9rem", color: active ? "#2a44c9" : "#0d1117" }}>{pack.label}</span>
+                      <span style={{ display: "block", fontSize: "0.75rem", color: "#6b7280", marginTop: 2 }}>{pack.description}</span>
+                    </span>
+                    <span style={{
+                      width: 20, height: 20, borderRadius: "50%", flexShrink: 0,
+                      border: active ? "2px solid #3B5CEB" : "2px solid #d1d5db",
+                      background: active ? "#3B5CEB" : "transparent",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                    }}>
+                      {active && <span style={{ color: "#fff", fontSize: "0.65rem", fontWeight: 900 }}>✓</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button className={s.btn} onClick={() => onStart(selectedPacks)} disabled={busy || n < 2}>
             {n < 2 ? `Start game (need ${2 - n} more)` : "Start game →"}
           </button>
           {err && <p className={s.err} role="alert">{err}</p>}
@@ -707,6 +756,12 @@ function OnlyOne() {
   const sp = useSearchParams();
   const code = (sp.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
 
+  // Hide site header + footer while this page is mounted
+  useEffect(() => {
+    document.body.classList.add("only-one-active");
+    return () => document.body.classList.remove("only-one-active");
+  }, []);
+
   const [uid, setUid] = useState<string | null>(null);
   const [authErr, setAuthErr] = useState("");
   const [room, setRoom] = useState<Room | null | undefined>(undefined);
@@ -855,12 +910,12 @@ function OnlyOne() {
   }
   const rref = () => doc(getClientDb(), ROOMS, code);
 
-  const startGame = () => act(async () => {
+  const startGame = (packs: string[]) => act(async () => {
     const scores: Record<string, number> = {};
     players.forEach(p => { scores[p.uid] = 0; });
     await updateDoc(rref(), {
       gen: (room!.gen || 0) + 1, phase: "round", round: 1, total: ROUNDS,
-      order: pickRoundOrder(ROUNDS),
+      order: pickRoundOrder(ROUNDS, packs),
       startedAt: serverTimestamp(), scores, results: null, key: null,
     });
   }, "Could not start the game. Try again.");
