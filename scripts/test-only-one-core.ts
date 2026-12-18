@@ -7,7 +7,7 @@ const continents = CATS.find(c => c[0] === "Continents")!;
 const ans = (uid: string, text: string) => ({ uid, name: uid, text });
 const by = (rs: ReturnType<typeof scoreRound>, uid: string) => rs.find(r => r.uid === uid)!;
 
-assert.equal(CATS.length, 133, "133 categories (100 general + 33 finance)");
+assert.equal(CATS.length, 202, "202 categories (general + finance)");
 assert.ok(CATS.length >= ROUNDS);
 CATS.forEach(c => assert.ok(keyMap(c).main.length > 0, "category has answers: " + c[0]));
 
