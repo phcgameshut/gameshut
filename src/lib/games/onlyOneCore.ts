@@ -252,9 +252,6 @@ const F1: Cat[] = [
   ["African development banks / institutions",
    "african development bank|afdb,african export import bank|afreximbank,east african development bank|eadb,development bank of southern africa|dbsa,ecowas bank|ebid,west african development bank|boad",
    "finance"],
-  ["Types of audit",
-   "external audit|statutory audit,internal audit,forensic audit,tax audit,operational audit,compliance audit,management audit|performance audit,information systems audit|it audit",
-   "finance"],
 ];
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -362,6 +359,9 @@ const F3: Cat[] = [
    "finance"],
   ["Types of accounting",
    "financial accounting,management accounting|managerial accounting,cost accounting,tax accounting,forensic accounting,auditing",
+   "finance"],
+  ["Types of audit",
+   "external audit|statutory audit|external,internal audit|internal,forensic audit|forensic,tax audit|tax|fiscal audit|fiscal,operational audit|operations audit|operational,compliance audit|compliance,management audit|performance audit|management|performance,information systems audit|it audit|is audit|technology audit",
    "finance"],
   ["Nigerian stock exchange sectors",
    "agriculture,financial services|banking,consumer goods,industrial goods|construction,natural resources|oil and gas,utilities,healthcare,ict|technology,real estate",
@@ -656,7 +656,7 @@ export function categoryPrompt(catName: string): string {
     "Types of bank account": "Name one type of bank account",
     "Sectors of the Nigerian economy": "Name one sector of the Nigerian economy",
     "African development banks / institutions": "Name one African development bank or institution",
-    "Types of audit": "Name one type of audit",
+    "Types of audit": "Name one type of audit (e.g. external audit, tax audit)",
     "G7 countries": "Name one G7 country",
     "BRICS countries": "Name one BRICS country",
     "Types of financial statement": "Name one type of financial statement",
