@@ -3471,6 +3471,7 @@ export default function AdminDashboard() {
           };
 
           const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+          const [financeTheme, setFinanceTheme] = useState(false);
 
           return (
             <div style={{ display: "grid", gap: "24px" }}>
@@ -3531,6 +3532,25 @@ export default function AdminDashboard() {
               </div>
 
               {/* Per-game status cards */}
+
+              {/* Theme toggle */}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderRadius: "12px", background: financeTheme ? "rgba(16,185,129,0.08)" : "var(--bg-secondary)", border: financeTheme ? "1px solid rgba(16,185,129,0.3)" : "1px solid var(--card-border)" }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                    {financeTheme ? "💹 Finance & Business Theme" : "🌍 General Knowledge Theme"}
+                  </div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                    {financeTheme ? "All generated/regenerated games today will be finance themed." : "All generated games will use the default general knowledge theme."}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setFinanceTheme(f => !f)}
+                  style={{ padding: "8px 16px", borderRadius: "8px", fontWeight: 700, fontSize: "0.85rem", border: "none", cursor: "pointer", background: financeTheme ? "#10b981" : "var(--color-brand)", color: "#fff", whiteSpace: "nowrap", flexShrink: 0 }}
+                >
+                  {financeTheme ? "Switch to General" : "Switch to Finance"}
+                </button>
+              </div>
+
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "20px" }}>
                 {GAME_TYPES.map(gt => {
                   const todayChallenge = challenges.find(c => c.gameTypeId === gt.id && c.challengeDate === todayStr);
@@ -3595,7 +3615,7 @@ export default function AdminDashboard() {
                                   const res = await fetch("/api/games/generate-single", {
                                     method: "POST",
                                     headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ gameType: gt.id, targetDate: todayStr, overwrite: true })
+                                    body: JSON.stringify({ gameType: gt.id, targetDate: todayStr, overwrite: true, ...(financeTheme && { theme: "finance" }) })
                                   });
                                   const data = await res.json();
                                   if (data.success) {
@@ -3626,7 +3646,7 @@ export default function AdminDashboard() {
                                 const res = await fetch("/api/games/generate-single", {
                                   method: "POST",
                                   headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({ gameType: gt.id, targetDate: todayStr })
+                                  body: JSON.stringify({ gameType: gt.id, targetDate: todayStr, ...(financeTheme && { theme: "finance" }) })
                                 });
                                 const data = await res.json();
                                 if (data.success) {
