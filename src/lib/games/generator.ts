@@ -94,24 +94,35 @@ export class GeminiProvider {
     throw new Error("Max retries exceeded");
   }
 
-  async generateTrivia(dateStr: string, existingQuestions: string[]): Promise<z.infer<typeof TriviaSchema>> {
-    const prompt = `You are a master trivia host for GamesHut daily trivia for date: ${dateStr}.
-Generate 5 fun, punchy, modern general knowledge trivia questions (6/10 to 8/10 difficulty).
-
+  async generateTrivia(dateStr: string, existingQuestions: string[], theme?: string): Promise<z.infer<typeof TriviaSchema>> {
+    const financeThemeBlock = theme === "finance" ? `
+SPECIAL THEME OVERRIDE — FINANCE & BUSINESS:
+ALL 5 questions MUST be strictly finance and business themed. Draw from:
+- Nigerian banking & fintech (GTBank, Zenith, Access, Paystack, Flutterwave, CBN, SEC)
+- Global markets & investing (NYSE, LSE, S&P 500, Warren Buffett, forex, bonds, ETFs)
+- Economics concepts (inflation, GDP, interest rates, monetary policy, fiscal policy)
+- Corporate & accounting (Big 4, financial statements, IPOs, mergers, audits)
+- Personal finance (budgeting, insurance, pensions, tax, compound interest)
+- African finance & development (AfDB, ECOWAS, West African currencies, Dangote, Tony Elumelu)
+Make questions engaging and punchy — finance professionals should feel the questions are fun and fair.
+` : `
 CATEGORIES & TONE (EXACTLY MATCH THIS VIBE):
 You must draw questions strictly from fun, modern, engaging pop-culture categories like:
-- **Pop Culture, Social Media & Virality**: Skitmakers (Layi Wasabi, Taaooma, Sabinus), viral moments/slang (Soro Soke, Mummy Zee, FYP, Threads, Snapchat streaks, podcasts).
-- **Afrobeats, Music & Concerts**: O2 Arena sellouts, Wizkid, Burna Boy, Davido, Taylor Swift Eras Tour, Coachella, Fyre Festival, Super Bowl Halftime.
-- **Movies & TV Shows (Fictional & Real)**: Marvel/MCU, Game of Thrones, Breaking Bad, Stranger Things, Nollywood (Anikulapo, Mami Wata), Oscar winners, iconic movie quotes.
-- **Sports & Champions**: Football (World Cup, Champions League, Ballon d'Or, Osimhen), Basketball/NBA, Tennis (Serena Williams), Boxing/UFC, Formula 1, Olympic records.
-- **Wars & History (Fictional or Real)**: Trojan War, WWI/WWII, Cold War, Nigerian Civil War, Marvel Wakanda/Sokovia, Star Wars Rebel Alliance, Game of Thrones battles.
+- **Pop Culture, Social Media & Virality**: Skitmakers (Layi Wasabi, Taaooma, Sabinus), viral moments/slang
+- **Afrobeats, Music & Concerts**: O2 Arena sellouts, Wizkid, Burna Boy, Davido, Taylor Swift
+- **Movies & TV Shows**: Marvel/MCU, Game of Thrones, Breaking Bad, Nollywood
+- **Sports & Champions**: Football, Basketball/NBA, Tennis, Boxing/UFC, Formula 1
+- **Wars & History**: Trojan War, WWI/WWII, Cold War, Nigerian Civil War
+`;
 
+    const prompt = `You are a master trivia host for GamesHut daily trivia for date: ${dateStr}.
+Generate 5 fun, punchy, modern trivia questions (6/10 to 8/10 difficulty).
+${financeThemeBlock}
 CRITICAL RULES:
-1. DIFFICULTY: 6/10 to 8/10. Questions should be fun, punchy, and instantly recognizable to anyone with moderate pop-culture or general knowledge.
-2. NO BORING / DRY ACADEMIC SUBJECTS: Absolutely NO macroeconomics, abstract physics formulas, obscure pre-colonial dates, or dry textbook definitions.
-3. CLEAR OPTIONS: Provide 4 realistic, distinct options (A, B, C, D) where the correct answer is indisputable.
-4. EXPLANATION: Provide a short 1-sentence fun fact explanation.
-5. TOPIC VARIETY: Each of the 5 questions in a set MUST come from a completely different category above.
+1. DIFFICULTY: 6/10 to 8/10. Questions should be fun, punchy, and instantly recognizable.
+2. CLEAR OPTIONS: Provide 4 realistic, distinct options (A, B, C, D) where the correct answer is indisputable.
+3. EXPLANATION: Provide a short 1-sentence fun fact explanation.
+4. TOPIC VARIETY: Each of the 5 questions MUST come from a different sub-category.
 
 DO NOT reuse any of these recent questions:
 ${existingQuestions.map(q => "- " + q).join('\n')}
@@ -153,15 +164,19 @@ Output JSON adhering strictly to the schema provided.`;
     return TriviaSchema.parse(parsed);
   }
 
-  async generateWordHunt(dateStr: string, existingThemes: string[] = []): Promise<z.infer<typeof WordHuntSchema>> {
-    const prompt = `Generate a 4x4 Word Hunt grid (16 letters total) for ${dateStr} with a Nigerian, African, or tabletop gaming theme.
+  async generateWordHunt(dateStr: string, existingThemes: string[] = [], theme?: string): Promise<z.infer<typeof WordHuntSchema>> {
+    const themeInstruction = theme === "finance"
+      ? "The theme MUST be finance or business related (e.g. BANKS, TRADING, MARKETS, INVEST, BUDGET, STOCKS, AUDIT, LOANS, BONDS, FOREX). Words to find must be real finance/business terms (4-7 letters, e.g. BOND, LOAN, FOREX, AUDIT, STOCK, DEBIT, CREDIT, FUNDS, NAIRA, TRADE, YIELD, ASSET)."
+      : "Use a Nigerian, African, or tabletop gaming theme. Words to find must be REAL, recognizable, legitimate English words or famous Nigerian cultural/gaming words (4 to 7 letters long, e.g. JOLLOF, SUYA, AMALA, FABRIC, SAFARI, MARKET, ANKARA, GUITAR, CASTLE, MONOPOLY).";
+
+    const prompt = `Generate a 4x4 Word Hunt grid (16 letters total) for ${dateStr}.
 The 'grid' MUST be a flat 1D array of exactly 16 uppercase single letters (e.g. ["A", "B", "C", ...]). Do NOT output an array of arrays!
 The 'wordsToFind' should be 4-6 words that can be formed by connecting adjacent letters (horizontally, vertically, diagonally).
 The 'theme' is a short string describing the theme.
 
 CRITICAL INSTRUCTION:
 - Difficulty MUST be 8/10.
-- Words to find must be REAL, recognizable, legitimate English words or famous Nigerian cultural/gaming words (4 to 7 letters long, e.g. JOLLOF, SUYA, AMALA, FABRIC, SAFARI, MARKET, ANKARA, GUITAR, CASTLE, MONOPOLY).
+- ${themeInstruction}
 - NEVER invent unpronounceable fragments or obscure non-words.
 - All words in 'wordsToFind' MUST strictly exist and be traceable in the 4x4 grid.
 
@@ -191,14 +206,25 @@ Output JSON adhering strictly to the schema provided.`;
     return WordHuntSchema.parse(JSON.parse(text));
   }
 
-  async generateMatchUp(dateStr: string, existingThemes: string[]): Promise<z.infer<typeof MatchUpSchema>> {
+  async generateMatchUp(dateStr: string, existingThemes: string[], theme?: string): Promise<z.infer<typeof MatchUpSchema>> {
+    const themeInstruction = theme === "finance"
+      ? `SPECIAL THEME OVERRIDE — FINANCE & BUSINESS:
+ALL 5 pairs MUST be finance/business themed. Great pair types:
+- Nigerian bank ↔ its slogan or HQ city
+- Financial term ↔ its definition (e.g. "Bull Market" ↔ "Prices Rising")
+- Company ↔ its founder (e.g. "Paystack" ↔ "Shola Akinlade")
+- Currency ↔ its country (e.g. "Cedi" ↔ "Ghana")
+- Regulator ↔ what it regulates (e.g. "CBN" ↔ "Banking & Monetary Policy")
+- Stock index ↔ its exchange (e.g. "FTSE 100" ↔ "London Stock Exchange")`
+      : `TOPIC VARIETY: Draw from pop culture, Afrobeats/music, movies & TV, sports, cuisine, famous landmarks, world records, and everyday culture.`;
+
     const prompt = `Generate a fun, engaging matching puzzle (5 pairs) for ${dateStr}.
 CRITICAL INSTRUCTIONS:
 1. DIFFICULTY: 6/10 to 8/10 (Fun, accessible, clear associations).
-2. TOPIC VARIETY: Draw from pop culture, Afrobeats/music, movies & TV, sports, cuisine, famous landmarks, world records, and everyday culture.
+2. ${themeInstruction}
 3. COHESIVE THEME & ACCURATE 1-TO-1 PAIRS:
    - All 5 pairs must belong to the same cohesive theme.
-   - All 5 pairs MUST be 100% factually accurate with unambiguous 1-to-1 mappings (e.g. Artist <-> Hit Song/Album, Actor <-> Iconic Character, Athlete <-> Sport/Team, Country <-> Capital/Landmark, Food <-> Key Ingredient).
+   - All 5 pairs MUST be 100% factually accurate with unambiguous 1-to-1 mappings.
    - NEVER create confusing or overlapping pairs where one left item could match multiple right items.
 4. DO NOT reuse any of these recent themes or pairs:
 ${existingThemes.map(t => "- " + t).join('\n')}
@@ -291,38 +317,33 @@ Output JSON adhering strictly to the schema provided.`;
     return MysterySchema.parse(JSON.parse(text));
   }
 
-  async generateLinkUp(dateStr: string, existingThemes: string[] = []): Promise<z.infer<typeof LinkUpSchema>> {
+  async generateLinkUp(dateStr: string, existingThemes: string[] = [], theme?: string): Promise<z.infer<typeof LinkUpSchema>> {
+    const themeOverride = theme === "finance" ? `
+SPECIAL THEME OVERRIDE — FINANCE & BUSINESS:
+ALL 4 categories MUST be finance/business themed. Great category ideas:
+- "Nigerian Commercial Banks" (ZENITH, ACCESS, GTB, UBA)
+- "Types of Tax" (VAT, CIT, CGT, WHT)  
+- "Stock Market Terms" (BULL, BEAR, IPO, YIELD)
+- "West African Currencies" (NAIRA, CEDI, FRANC, LEONE)
+- "Financial Regulators" (CBN, SEC, FIRS, PENCOM)
+- "Types of Financial Statement" (INCOME, BALANCE, CASHFLOW, EQUITY)
+- "Big 4 Accounting Firms" (DELOITTE, PWC, KPMG, EY)
+- Words that follow "STOCK" or precede "MARKET"
+Keep all items SHORT (1-2 words max) as required.
+` : "";
+
     const prompt = `You are a master puzzle designer for GamesHut LinkUp (a NYT Connections-style 4x4 grouping game) for date: ${dateStr}.
 Generate exactly 4 distinct categories with 4 items each (16 items total).
-
+${themeOverride}
 CRITICAL INSTRUCTIONS FOR COMPLEX, TRICKY 8/10 DIFFICULTY:
-1. SHORT, UNIFORM TILES: Every single item MUST be 1 or 2 words maximum (prefer single words or 2-word terms like "PALM OIL", "MONOPOLY", "SUYA", "CHOP").
-   NEVER use long 3+ word full names or descriptions. All 16 tiles must look uniform in length and visual weight so players cannot group by visual length or format.
-2. RED HERRINGS & OVERLAPS (THE KEY TO 8/10 DIFFICULTY):
-   - Create subtle red herrings where 2 or 3 items appear to fit multiple categories.
-   - Use polysemes and words with multiple meanings (e.g. homonyms across pop culture, nature, everyday objects, sports, music, and food).
-3. 100% OBJECTIVE, LITERAL & DEFENDABLE:
-   - ZERO phonetic stretching, slant rhymes, or nonsensical riddles (e.g. NEVER generate "Words ending in numbers: FORT for four, CLONE for one"). That is indefensible!
-   - Every single category and item connection MUST be 100% LITERAL, FACTUAL, and CLEAR once revealed.
-   - Categories should be natural, clean groupings: e.g. "Types of Coffee", "Nollywood Actresses", "Premier League Clubs", "Words Before 'BOARD'", "Things That Can Be Thrown", "Slang for Money", "West African Capital Cities".
-4. CATEGORY TITLES MUST BE 100% ACCURATE & TRUTHFUL:
-   - The category name MUST precisely state the true common connection of its 4 items.
-   - NEVER use incorrect claims or misleading titles.
-5. 4 COLOR-CODED TIERS:
-   - "yellow": Accessible cultural or everyday category, with 1 tempting overlap tile on the board.
-   - "green": Historical, geographic, cinema, or musical knowledge.
-   - "blue": Clever compound words or phrases sharing a prefix/suffix (e.g. Words that can precede 'CAKE', Words that can follow 'BLACK').
-   - "purple": Tricky lateral deduction, wordplay, or deceptive classification (e.g. "Things that can be dealt", "Slang for money", "Board games hidden in everyday words", "Things that have horns").
-6. STRICTLY ONE UNIQUE VALID 4x4 SOLUTION:
-   - The red herrings must tempt players into dead ends, but there must be strictly ONE combination of 4 mutually exclusive groups of 4 that solves all 16 words.
-7. STRICTLY UNIQUE WORDS ACROSS ALL CATEGORIES:
-   - All 16 items across all 4 categories MUST BE 100% DISTINCT AND UNIQUE WORDS.
-   - NEVER put duplicate identical words (e.g. NEVER use 'BANK' twice or 'PALM' twice) in the 16 items array. Every single item in the entire 4x4 puzzle must be a unique word string.
-8. ABSOLUTELY BANNED OVERUSED CATEGORIES:
-   - STRICTLY NEVER generate "CARD SUITS" (Heart, Diamond, Club, Spade) or generic playing card terms.
-   - STRICTLY NEVER generate "WORDS STARTING WITH WATER" or "STATES NAMED AFTER RIVERS".
-   - Use exciting, fresh, varied categories from pop culture, Afrobeats, slang, food, fashion, sports, movies, technology, landmarks, and animals!
-9. DO NOT reuse any of these recent category titles, concepts, or item words:
+1. SHORT, UNIFORM TILES: Every single item MUST be 1 or 2 words maximum. NEVER use long 3+ word full names. All 16 tiles must look uniform.
+2. RED HERRINGS & OVERLAPS: Create subtle red herrings where 2 or 3 items appear to fit multiple categories.
+3. 100% OBJECTIVE, LITERAL & DEFENDABLE: Every category and item connection MUST be 100% LITERAL, FACTUAL, and CLEAR once revealed.
+4. CATEGORY TITLES MUST BE 100% ACCURATE & TRUTHFUL.
+5. 4 COLOR-CODED TIERS: yellow (accessible), green (knowledge), blue (clever compound), purple (tricky/lateral).
+6. STRICTLY ONE UNIQUE VALID 4x4 SOLUTION.
+7. STRICTLY UNIQUE WORDS ACROSS ALL CATEGORIES — all 16 items must be distinct.
+8. DO NOT reuse any of these recent category titles, concepts, or item words:
 ${existingThemes.map(t => "- " + t).join('\n')}
 
 Output JSON adhering strictly to the schema provided.`;

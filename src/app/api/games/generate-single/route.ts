@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    const { gameType, targetDate, overwrite } = await request.json();
+    const { gameType, targetDate, overwrite, theme } = await request.json();
     
     const validTypes: GameTypeSlug[] = ["trivia", "word-hunt", "match-up", "link-up", "who-am-i", "mystery"];
     if (!validTypes.includes(gameType)) {
@@ -36,16 +36,16 @@ export async function POST(request: Request) {
     try {
       if (gameType === "trivia") {
         const recentQuestions = typeChallenges.slice(0, 5).flatMap((c: any) => c.content?.questions?.map((q: any) => q.q) || []);
-        payload = await ai.generateTrivia(dateStr, recentQuestions);
+        payload = await ai.generateTrivia(dateStr, recentQuestions, theme);
       } else if (gameType === "word-hunt") {
         const recentThemes = typeChallenges.slice(0, 5).map((c: any) => c.content?.theme || "");
-        payload = await ai.generateWordHunt(dateStr, recentThemes);
+        payload = await ai.generateWordHunt(dateStr, recentThemes, theme);
       } else if (gameType === "match-up") {
         const recentThemes = typeChallenges.slice(0, 5).map((c: any) => c.content?.theme || "");
-        payload = await ai.generateMatchUp(dateStr, recentThemes);
+        payload = await ai.generateMatchUp(dateStr, recentThemes, theme);
       } else if (gameType === "link-up") {
         const recentThemes = typeChallenges.slice(0, 5).map((c: any) => c.content?.theme || c.content?.categories?.[0]?.category || "");
-        payload = await ai.generateLinkUp(dateStr, recentThemes);
+        payload = await ai.generateLinkUp(dateStr, recentThemes, theme);
       } else if (gameType === "who-am-i") {
         const recentEntities = typeChallenges.slice(0, 5).map((c: any) => c.content?.entity || "");
         payload = await ai.generateWhoAmI(dateStr, recentEntities);
